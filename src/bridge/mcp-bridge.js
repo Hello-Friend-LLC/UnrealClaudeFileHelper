@@ -15,6 +15,7 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { randomUUID, timingSafeEqual, createHash } from 'crypto';
 import { Agent } from 'undici';
+import { ensureAwake, invalidateAwake, writeGatewayMarker } from './idle-wake.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -709,6 +710,8 @@ export class UnrealIndexBridge {
       };
 
       try {
+        // Idle-stopped workspace: records activity and (cold start) waits for the wake; no-op without the idle env.
+        if (this.mode === 'http') await ensureAwake(args.workspace, serviceUrl);
         let toolResult;
         switch (name) {
           case 'unreal_find_type':
@@ -815,6 +818,7 @@ export class UnrealIndexBridge {
         let errResult;
         if (isConnectionError) {
           const wsName = args?.workspace || this.routing.defaultWorkspace;
+          invalidateAwake(wsName);
           errResult = {
             content: [{
               type: 'text',
@@ -876,6 +880,16 @@ export class UnrealIndexBridge {
         return {
           contents: [{ uri, mimeType: 'application/json', text: JSON.stringify({ error: error.message }, null, 2) }]
         };
+      }
+
+      if (this.mode === 'http' && (base === 'unreal://index/summary' || base === 'unreal://index/status')) {
+        try {
+          await ensureAwake(workspace, serviceUrl);
+        } catch (error) {
+          return {
+            contents: [{ uri, mimeType: 'application/json', text: JSON.stringify({ error: error.message }, null, 2) }]
+          };
+        }
       }
 
       if (base === 'unreal://index/summary' || base === 'angelscript://index/summary') {
@@ -1163,6 +1177,7 @@ function runHttp() {
   const server = app.listen(port, host, () => {
     console.error(`[Bridge] HTTP MCP gateway listening on http://${host}:${port}/mcp (workspaces: ${[...routing.urls.keys()].join(', ')})`);
   });
+  writeGatewayMarker();
   server.headersTimeout = 30_000;
   server.requestTimeout = 120_000;
   server.on('error', (err) => {
