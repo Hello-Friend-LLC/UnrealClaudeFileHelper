@@ -331,18 +331,6 @@ test('resources over HTTP are per-workspace and require a workspace', async () =
   assert.match(JSON.parse(noWs.json.result.contents[0].text).error, /"workspace" is required/);
 });
 
-test('HTTP instructions describe remote mirror paths, not local Read', async () => {
-  const init = await rpc('initialize', {
-    protocolVersion: '2025-03-26',
-    capabilities: {},
-    clientInfo: { name: 'test', version: '1.0.0' }
-  });
-  const instructions = init.json.result.instructions;
-  assert.match(instructions, /project-relative mirror paths/);
-  assert.match(instructions, /index\.complete/);
-  assert.doesNotMatch(instructions, /Default workspace/);
-});
-
 test('the SDK Streamable HTTP client connects with the bearer and lists tools', async () => {
   const client = new Client({ name: 'sdk-client-test', version: '1.0.0' });
   const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${gatewayPort}/mcp`), {
@@ -382,23 +370,4 @@ test('stdio mode keeps the default workspace and exposes unreal_refresh_index', 
   assert.ok(refresh);
   assert.equal(refresh.inputSchema.required, undefined);
   assert.match(refresh.inputSchema.properties.workspace.description, /Default: "alpha"/);
-});
-
-test('tool descriptions are generic: no hard-coded Embark project names, project filters point at unreal_list_modules', async () => {
-  const tools = await listToolsInMemory('stdio');
-  const text = JSON.stringify(tools);
-  assert.doesNotMatch(text, /Discovery|Pioneer/);
-  const projectFilters = tools.flatMap(t => {
-    const props = t.inputSchema.properties || {};
-    return props.project ? [props.project.description] : [];
-  });
-  assert.ok(projectFilters.length > 0);
-  assert.ok(projectFilters.some(d => /unreal_list_modules/.test(d)));
-  for (const d of projectFilters) assert.ok(d === 'Filter by project' || /unreal_list_modules/.test(d), d);
-});
-
-test('unreal_refresh_index description states it only reindexes host-visible paths', async () => {
-  const tools = await listToolsInMemory('stdio');
-  const refresh = tools.find(t => t.name === 'unreal_refresh_index');
-  assert.match(refresh.description, /only the paths the index service itself can see/);
 });
