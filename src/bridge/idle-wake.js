@@ -128,6 +128,25 @@ export function stampSyncTime(result, workspace, env = process.env) {
   return result;
 }
 
+/** POST /editor body -> a clean report, or null when malformed. A leading "-" would read as a CLI option. */
+export function parseEditorReport(body) {
+  const { machine, project, pid, state } = body || {};
+  const word = (v) => typeof v === 'string' && v.length > 0 && v.length <= 128 && !v.startsWith('-');
+  if (!word(machine) || !word(project) || !Number.isSafeInteger(pid) || pid < 0) return null;
+  return state === 'open' || state === 'closed' ? { machine, project, pid, state } : null;
+}
+
+/** Runs the wake argv's `editor` sibling in the background: the script decides what the report means. */
+export function reportEditor({ machine, project, pid, state }, { env = process.env, execImpl = execFile } = {}) {
+  const argv = wakeArgv(env);
+  if (!argv || argv[argv.length - 1] !== 'wake') return;
+  const args = [...argv.slice(1, -1), 'editor', machine, project, String(pid), state];
+  execImpl(argv[0], args, { timeout: WAKE_TIMEOUT_MS, windowsHide: true }, (err, stdout, stderr) => {
+    const detail = String(stderr || stdout || err?.message || '').trim();
+    console.error(`[Bridge] editor ${state} ${project} (${machine} pid ${pid}): ${detail}`);
+  });
+}
+
 export function invalidateAwake(workspace) {
   verifiedAt.delete(workspace);
 }

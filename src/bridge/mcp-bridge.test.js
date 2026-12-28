@@ -383,3 +383,11 @@ test('stdio mode keeps the default workspace and exposes unreal_refresh_index', 
   assert.equal(refresh.inputSchema.required, undefined);
   assert.match(refresh.inputSchema.properties.workspace.description, /Default: "alpha"/);
 });
+
+test('POST /editor: no token, 202 for a report (any project), 400 when malformed', async () => {
+  const post = body => rawRequest({ path: '/editor', headers: { 'content-type': 'application/json' }, body });
+  const report = { machine: 'm', project: 'NoSuchProject', pid: 1, state: 'closed' };
+  assert.equal((await post(report)).status, 202);
+  assert.equal((await post({ ...report, pid: 'x' })).status, 400);
+  assert.equal((await post('{broken')).status, 400);
+});

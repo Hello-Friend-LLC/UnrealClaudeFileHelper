@@ -15,7 +15,9 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { randomUUID, timingSafeEqual, createHash } from 'crypto';
 import { Agent } from 'undici';
-import { ensureAwake, invalidateAwake, stampSyncTime, writeGatewayMarker } from './idle-wake.js';
+import {
+  ensureAwake, invalidateAwake, parseEditorReport, reportEditor, stampSyncTime, writeGatewayMarker
+} from './idle-wake.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -1078,6 +1080,17 @@ export function createHttpApp({
 
   app.get('/health', (_req, res) => {
     res.json({ ok: true, mode: 'http', workspaces: [...routing.urls.keys()] });
+  });
+
+  // The editor plugin reports the project it has open (LAN, no token). Answered before any work starts.
+  app.post('/editor', express.json({ limit: HTTP_BODY_LIMIT, type: () => true }), (req, res) => {
+    const report = parseEditorReport(req.body);
+    if (!report) {
+      res.status(400).json({ error: 'expected {machine, project, pid, state: "open"|"closed"}' });
+      return;
+    }
+    res.status(202).json({ accepted: true });
+    reportEditor(report);
   });
 
   app.all('/mcp', (req, res, next) => {

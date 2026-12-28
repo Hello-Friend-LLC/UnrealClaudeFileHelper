@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, existsSync, mkdirSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { ensureAwake, noteActivity, stampSyncTime, writeGatewayMarker, wakeArgv, resetForTests } from './idle-wake.js';
+import { ensureAwake, noteActivity, parseEditorReport, reportEditor, stampSyncTime, writeGatewayMarker, wakeArgv, resetForTests } from './idle-wake.js';
 
 const okFetch = async () => ({ ok: true });
 const downFetch = async () => { throw new Error('ECONNREFUSED'); };
@@ -70,4 +70,16 @@ describe('stampSyncTime', () => {
     assert.equal(stampSyncTime(reply(), 'a', env).index.lastIndexTime, '2026-12-01T00:00:00Z');
     assert.equal(stampSyncTime(reply(), 'b', env).index.lastIndexTime, '2026-11-20T00:00:00Z');
   });
+});
+
+test('editor report: body validation and the wake argv\'s editor sibling', () => {
+  const good = { machine: 'scott-zap', project: 'PrjEfz', pid: 7, state: 'open' };
+  assert.deepEqual(parseEditorReport({ ...good, extra: 1 }), good);
+  for (const bad of [undefined, {}, { ...good, pid: '7' }, { ...good, state: 'idle' }, { ...good, project: '--config' }]) {
+    assert.equal(parseEditorReport(bad), null);
+  }
+  const calls = [];
+  const env = { UNREAL_INDEX_WAKE_ARGV: JSON.stringify(['py', 'idle.py', 'wake']) };
+  reportEditor(good, { env, execImpl: (cmd, args) => calls.push([cmd, ...args]) });
+  assert.deepEqual(calls, [['py', 'idle.py', 'editor', 'scott-zap', 'PrjEfz', '7', 'open']]);
 });
