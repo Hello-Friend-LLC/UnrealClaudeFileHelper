@@ -11,7 +11,7 @@
 // Both are no-ops when the env vars are unset (stdio mode, other deployments).
 
 import { execFile } from 'child_process';
-import { mkdirSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
 const ACTIVITY_THROTTLE_MS = 10_000;
@@ -106,6 +106,26 @@ export async function ensureAwake(workspace, serviceUrl, {
   }
   await pending;
   verifiedAt.set(workspace, Date.now());
+}
+
+/**
+ * The service's lastIndexTime is its last FULL build, so a current index reads as weeks old. Report instead when the
+ * mirror was last confirmed equal to its source: the oldest last_success_at of the workspace's sources, from the
+ * sync status.json beside the activity dir. Unknown (no file, a source never synced) leaves the reply as it is.
+ */
+export function stampSyncTime(result, workspace, env = process.env) {
+  const dir = activityDir(env);
+  if (!dir || !result?.index) return result;
+  try {
+    const status = JSON.parse(readFileSync(join(dir, '..', 'status.json'), 'utf8'));
+    const names = status.workspaces?.[workspace]?.sources ?? [];
+    const times = names.map((name) => status.sources?.[name]?.last_success_at);
+    if (times.length > 0 && times.every(Boolean)) {
+      result.index.lastFullBuildTime = result.index.lastIndexTime;
+      result.index.lastIndexTime = times.sort()[0];
+    }
+  } catch { /* unreadable status: the service's own time stands */ }
+  return result;
 }
 
 export function invalidateAwake(workspace) {

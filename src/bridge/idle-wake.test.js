@@ -1,9 +1,9 @@
-import { test, beforeEach } from 'node:test';
+import { test, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, existsSync } from 'fs';
+import { mkdtempSync, readFileSync, existsSync, mkdirSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { ensureAwake, noteActivity, writeGatewayMarker, wakeArgv, resetForTests } from './idle-wake.js';
+import { ensureAwake, noteActivity, stampSyncTime, writeGatewayMarker, wakeArgv, resetForTests } from './idle-wake.js';
 
 const okFetch = async () => ({ ok: true });
 const downFetch = async () => { throw new Error('ECONNREFUSED'); };
@@ -55,4 +55,19 @@ test('failed wake rejects with a readable message', async () => {
     ensureAwake('ws', 'http://127.0.0.1:1', { env, fetchImpl: downFetch, execImpl }),
     /idle-stopped and could not be woken: ws: \/health did not answer/
   );
+});
+
+describe('stampSyncTime', () => {
+  it('reports the oldest source sync and leaves an unsynced mirror alone', () => {
+    const root = mkdtempSync(join(tmpdir(), 'stamp-'));
+    const env = { UNREAL_INDEX_ACTIVITY_DIR: join(root, 'activity') };
+    mkdirSync(env.UNREAL_INDEX_ACTIVITY_DIR);
+    writeFileSync(join(root, 'status.json'), JSON.stringify({
+      workspaces: { a: { sources: ['x', 'y'] }, b: { sources: ['z'] } },
+      sources: { x: { last_success_at: '2026-12-28T07:00:00Z' }, y: { last_success_at: '2026-12-01T00:00:00Z' }, z: {} }
+    }));
+    const reply = () => ({ index: { lastIndexTime: '2026-11-20T00:00:00Z' } });
+    assert.equal(stampSyncTime(reply(), 'a', env).index.lastIndexTime, '2026-12-01T00:00:00Z');
+    assert.equal(stampSyncTime(reply(), 'b', env).index.lastIndexTime, '2026-11-20T00:00:00Z');
+  });
 });

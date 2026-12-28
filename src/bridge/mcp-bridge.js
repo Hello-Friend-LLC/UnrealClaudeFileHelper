@@ -15,7 +15,7 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { randomUUID, timingSafeEqual, createHash } from 'crypto';
 import { Agent } from 'undici';
-import { ensureAwake, invalidateAwake, writeGatewayMarker } from './idle-wake.js';
+import { ensureAwake, invalidateAwake, stampSyncTime, writeGatewayMarker } from './idle-wake.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -805,6 +805,7 @@ export class UnrealIndexBridge {
           }
         }
 
+        stampSyncTime(toolResult, args.workspace);
         const mcpResult = {
           content: [{ type: 'text', text: JSON.stringify(toolResult, null, 2) }]
         };
